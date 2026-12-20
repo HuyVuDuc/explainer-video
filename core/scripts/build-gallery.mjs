@@ -1090,6 +1090,48 @@ ${hreflangs}
       text-decoration: underline;
       text-underline-offset: 3px;
     }
+    .thumb-link {display:flex;align-items:center;gap:8px;text-decoration:none;font-size:13px;font-weight:600;color:var(--fg);white-space:nowrap}
+    .thumb-link:hover {color:#dc8427}
+    .thumb-link[hidden]{display:none}
+    .thumb-link img {width:49px;aspect-ratio:16/9;object-fit:cover;border-radius:5px}
+    #works{scroll-margin-top:58px}
+    #works-mode{display:flex;align-items:center;gap:15px;flex:none}
+    #works-mode .result-count{padding:0}
+    .hero-section[hidden]{display:none}
+    body.covers .workspace{padding-top:32px}
+    body.covers .content-title{font-size:23px}
+    body.covers .content-head{align-items:center}
+    body.covers .content-sub{font-size:13px}
+    a.cover-tile{color:inherit;text-decoration:none;padding:0;background:none;border:none;box-shadow:none}
+    a.cover-tile .thumb{border-radius:12px;box-shadow:0 2px 8px #0001}
+    a.cover-tile .card-info{display:flex;flex-direction:row;justify-content:space-between;align-items:center;gap:9px;padding:11px 1px 3px;min-width:0}
+    .cover-tile .card-name{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px}
+    .cover-tile .edit-label{flex:none;font-size:12px;color:var(--fg-muted)}
+    .cover-tile:hover .edit-label{color:var(--fg)}
+    .cover-tile .thumb img{transition:transform .2s}
+    .cover-tile:hover .thumb img{transform:scale(1.035)}
+    #works main,.sidebar,.grid > *{min-width:0}
+    @media(max-width:740px){.content-head{gap:10px;margin-bottom:18px}body.covers .content-title{font-size:19px}body.covers .content-sub{display:none}#works-mode{gap:10px}body.covers .workspace{padding-top:18px;gap:14px}.dialog-controls{width:100%;justify-content:space-between}.dialog-bar{padding:10px}.dialog-id{display:none}.dialog-controls .seg-item{padding:0 6px}.footer>div{flex-wrap:wrap;overflow-wrap:anywhere}}
+    @media(max-width:370px){#works-mode .result-count{display:none}#m-cover img{width:34px!important}}
+    .dialog-footer .prompt-field {min-width:0}
+    @media(max-width:740px){#m-cover span,.brand .brand-tag{display:none}#m-cover img{width:50px}.nav-actions{gap:7px!important}.topbar{flex-wrap:wrap;gap:5px}}
+    .topbar{justify-content:flex-start;gap:clamp(28px,4vw,68px)}
+    #media-tabs{display:flex;align-items:stretch;gap:26px;height:100%}
+    .media-tab{position:relative;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:7px;border:0;background:none;padding:0 3px;cursor:pointer;color:var(--fg-muted);white-space:nowrap;appearance:none;-webkit-appearance:none}
+    .media-tab svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round}
+    .media-tab.active,.media-tab:hover{color:var(--fg)}
+    .media-tab.active::after{content:"";position:absolute;bottom:0;left:0;right:0;height:3px;border-radius:4px 4px 0 0;background:#ffb525}
+    .nav-actions{margin-left:auto;gap:7px}
+    .nav-actions .gh-btn{position:relative;justify-content:center;width:35px;height:35px;padding:0;gap:0;color:var(--fg-secondary);background:transparent;flex:none}
+    .gh-btn svg{width:18px;height:18px}
+    .nav-actions .gh-btn:hover,.nav-actions .gh-btn:focus-visible{background:var(--seg-bg);color:var(--fg);opacity:1}
+    .gh-btn span{position:absolute;right:0;top:calc(100% + 5px);font-size:12px;line-height:1.4;white-space:nowrap;pointer-events:none;visibility:hidden;border-radius:7px;padding:6px 9px;background:var(--primary-bg);color:var(--primary-fg)}
+    .gh-btn:is(:hover,:focus-visible) span{visibility:visible}
+    .media-tab:focus-visible,.gh-btn:focus-visible,.cover-tile:focus-visible{outline:2px solid #df990b;outline-offset:2px}
+    @media(max-width:850px){.topbar{gap:18px;flex-wrap:nowrap}#media-tabs{gap:13px}.media-tab{font-size:13px}}
+    @media(max-width:715px){.brand>span:not(.brand-mark),.media-tab svg{display:none}.topbar{gap:12px;padding:0 12px}#media-tabs{gap:8px}.media-tab{padding:0 1px}.nav-actions{gap:3px!important}.nav-actions .gh-btn,.nav-actions .icon-btn{width:32px}.lang-select{max-width:86px;padding-left:7px;padding-right:20px;background-position:right 6px center}}
+    @media(max-width:440px){.topbar{gap:8px;padding:0 9px}.nav-actions .lang-select{width:63px;font-size:11px}.media-tab{font-size:12px}.nav-actions .gh-btn{width:29px}#media-tabs{gap:8px}}
+    @media(max-width:360px){.nav-actions .lang-select{width:43px;padding-right:3px;background-image:none}.nav-actions .gh-btn{width:26px}.topbar{padding:0 6px}.media-tab{font-size:11px}}
     .dialog-footer {
       padding: 12px 16px;
       border-top: 1px solid var(--border);
@@ -1123,29 +1165,34 @@ ${hreflangs}
       white-space: nowrap;
     }
   </style>
+  <link rel="stylesheet" href="./thumbnails/gallery.css?v=8">
 </head>
 <body>
   <div class="topbar-wrap">
     <header class="topbar">
-      <a class="brand" href="./">
+      <a class="brand" href="./index.html" aria-label="Explainer Video">
         <span class="brand-mark">
           <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M4.5 2.8a1 1 0 0 1 1.52-.85l8 5.2a1 1 0 0 1 0 1.7l-8 5.2A1 1 0 0 1 4.5 13.2V2.8Z"/></svg>
         </span>
         <span>Explainer Video</span>
         <span class="brand-tag">MIT · ${styleCount}</span>
       </a>
+      <nav id="media-tabs">
+            <button class="media-tab" type="button" id="go-video"><svg viewBox="0 0 20 20"><rect x="1.8" y="3.25" width="16.4" height="13.5" rx="3"/><path d="M8 7l5 3-5 3z" fill="currentColor"/></svg><span>Videos</span></button>
+            <button class="media-tab" type="button" id="go-thumb"><svg viewBox="0 0 20 20"><rect x="1.8" y="3.25" width="16.4" height="13.5" rx="3"/><path d="M2 14l5-5 4 4 3-3 4 4"/><circle cx="13.5" cy="7" r="1"/></svg><span>Thumbnails</span></button>
+          </nav>
       <div class="nav-actions">
         <select class="lang-select" id="lang-select" aria-label="Language"></select>
         <button class="icon-btn" id="theme-btn" type="button" aria-label="Toggle theme">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
         </button>
-        <a class="gh-btn" href="https://t.me/explainerskill" target="_blank" rel="noopener">
+        <a class="gh-btn" aria-label="Telegram community" href="https://t.me/explainerskill" target="_blank" rel="noopener">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg>
           <span>Community</span>
         </a>
-        <a class="gh-btn" href="https://github.com/doorlessai/explainer-video" target="_blank" rel="noopener">
+        <a class="gh-btn" aria-label="GitHub" href="https://github.com/doorlessai/explainer-video" target="_blank" rel="noopener">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.09 3.29 9.4 7.86 10.92.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.26 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
-          <span>Star on GitHub</span>
+          <span>GitHub</span>
         </a>
       </div>
     </header>
@@ -1187,7 +1234,7 @@ ${hreflangs}
 
       <div class="hero-stage-card">
         <div class="hero-stage-viewport" id="hero-viewport">
-          <video id="hero-video" src="./trailer/launch-trailer-16x9.mp4" poster="./og-cover.png" preload="auto" autoplay muted loop playsinline></video>
+          <video id="hero-video" src="./trailer/launch-trailer-16x9.mp4" poster="./og-cover.png" preload="metadata" muted loop playsinline></video>
           <iframe id="hero-iframe" title="Featured Live 3D Stage"></iframe>
           <button class="sound-pill" id="hero-sound" type="button">
             <span id="hero-sound-label">Sound On</span>
@@ -1204,7 +1251,7 @@ ${hreflangs}
     </div>
   </section>
 
-  <div class="workspace">
+  <div class="workspace" id="works">
     <aside class="sidebar">
       <div class="search-box">
         <svg class="search-svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
@@ -1223,7 +1270,13 @@ ${hreflangs}
           <h2 class="content-title" id="grid-title"></h2>
           <span class="content-sub" id="grid-sub"></span>
         </div>
-        <span class="result-count" id="grid-count"></span>
+        <div id="works-mode">
+          <span class="result-count" id="grid-count"></span>
+          <div class="cover-density" id="cover-density" role="group" hidden>
+            <button type="button" id="cover-compact"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M1 1h4v4H1zM7 1h4v4H7zM13 1h4v4h-4zM1 7h4v4H1zM7 7h4v4H7zM13 7h4v4h-4zM1 13h4v4H1zM7 13h4v4H7zM13 13h4v4h-4z"/></svg></button>
+            <button type="button" id="cover-large"><svg aria-hidden="true" viewBox="0 0 18 18"><path d="M1 1h7v7H1zM10 1h7v7h-7zM1 10h7v7H1zM10 10h7v7h-7z"/></svg></button>
+          </div>
+        </div>
       </div>
       <div class="grid" id="grid"></div>
     </main>
@@ -1240,6 +1293,53 @@ ${hreflangs}
     </div>
   </footer>
 
+  <dialog id="cover-preview" aria-labelledby="cover-name" aria-describedby="cover-material">
+    <div class="cover-bar">
+      <h2 id="cover-name" aria-live="polite"></h2>
+      <button type="button" id="cover-prev"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m12 5-5 5 5 5"/></svg></button>
+      <span id="cover-position"></span>
+      <button type="button" id="cover-next"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m8 5 5 5-5 5"/></svg></button>
+      <button type="button" id="cover-close" autofocus><svg aria-hidden="true" viewBox="0 0 20 20"><path d="m5 5 10 10M5 15 15 5"/></svg></button>
+    </div>
+    <div class="cover-body"><div class="cover-example">
+    <img id="cover-image" alt="" width="1280" height="720">
+    <img id="cover-mock" hidden alt="">
+    <div class="cover-foot">
+      <div><strong id="cover-format"></strong><p id="cover-material"></p></div>
+      <div class="cover-cta">
+        <button type="button" id="cover-compare" hidden></button>
+        <a id="cover-download" download><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4"/></svg><span></span></a>
+        <button type="button" id="cover-use" aria-expanded="false" aria-controls="cover-brief"></button>
+      </div>
+    </div>
+    </div>
+    <section id="cover-brief" hidden aria-labelledby="brief-title">
+      <h3 id="brief-title"></h3>
+      <div class="cover-track"><button type="button" id="cover-skill" aria-pressed="true"></button><button type="button" id="cover-local" aria-pressed="false"></button></div>
+      <div id="cover-task">
+      <p id="brief-help"></p>
+      <label><span id="brief-subject"></span><input type="text" id="cover-topic" maxlength="160" autocomplete="off"></label>
+      <label><span id="brief-evidence"></span><textarea id="cover-fact" maxlength="450" rows="2"></textarea></label>
+      </div>
+      <div id="cover-typeset" hidden>
+        <p id="cover-hint"></p>
+        <input type="file" id="cover-upload" accept="image/jpeg,image/png,image/webp" hidden>
+        <button type="button" id="cover-choose"></button>
+        <button type="button" id="cover-plate" hidden></button>
+        <button type="button" id="cover-try" hidden></button>
+        <div id="cover-plates" hidden></div>
+        <label><span id="cover-caption"></span><input type="text" id="cover-hook" maxlength="64" autocomplete="off"></label>
+        <select id="cover-hooks" hidden></select>
+        <label id="cover-anchor"><span></span><select id="cover-place"><option value="0"></option><option value="1"></option><option value="6"></option><option value="10"></option></select></label>
+      </div>
+      <div class="cover-size"><button type="button" aria-pressed="true">16:9</button><button type="button" aria-pressed="false">9:16</button></div>
+      <details id="cover-instruction"><summary></summary><textarea readonly rows="7" id="cover-text"></textarea></details>
+      <button id="cover-copy" type="button"></button>
+      <button id="cover-export" type="button" hidden disabled></button>
+      <p id="cover-result" role="status"></p>
+    </section></div>
+  </dialog>
+
   <div class="backdrop" id="modal-bg">
     <div class="dialog">
       <div class="dialog-bar">
@@ -1248,6 +1348,7 @@ ${hreflangs}
           <span class="dialog-id" id="m-slug"></span>
         </div>
         <div class="dialog-controls">
+          <a id="m-cover" class="thumb-link" hidden><img alt=""><span></span></a>
           <div class="segmented">
             <button class="seg-item" id="m-16" type="button">16:9</button>
             <button class="seg-item" id="m-9" type="button">9:16</button>
@@ -1272,6 +1373,11 @@ ${hreflangs}
     </div>
   </div>
 
+  <script src="./thumbnails/cases.js?v=6"></script>
+  <script src="./thumbnails/recipes.js?v=7"></script>
+  <script src="./thumbnails/engine.js?v=8"></script>
+  <script src="./thumbnails/tryout.js?v=8"></script>
+  <script src="./thumbnails/gallery.js?v=8"></script>
   <script src="./styles-data.js"></script>
   <script>
     const DATA = window.EXPLAINER_GALLERY_DATA || { stations: [], styles: [] };
@@ -1318,6 +1424,7 @@ ${hreflangs}
       lang: resolveInitialLang(),
       station: DATA.stations.find((st) => "#" + st.id === window.location.hash)?.id || "all",
       query: "",
+      showCovers: location.hash === "#thumbnails",
       quickTab: "agent",
       heroId: "trailer",
       customPayload: null,
@@ -1370,6 +1477,7 @@ ${hreflangs}
       const soundBtn = document.getElementById("hero-sound");
       const soundLbl = document.getElementById("hero-sound-label");
 
+      if (state.showCovers) { vid.pause(); frame.src = "about:blank"; return; }
       if (state.heroId === "trailer") {
         frame.style.display = "none";
         frame.src = "about:blank";
@@ -1437,9 +1545,33 @@ ${hreflangs}
       }
     }
 
+    const coversUI = createCoverViewer();
+    const coverIndex = new Map((window.ThumbCases || []).map(item => [item.slug,item]));
+    for (const id of ["go-video","go-thumb"]) {
+      document.getElementById(id).onclick = () => {
+        state.showCovers = id === "go-thumb";
+        try { history.replaceState(null,"",state.showCovers ? "#thumbnails" : "#videos"); } catch {}
+        render();
+        if (state.showCovers) window.scrollTo(0,0);
+        else document.getElementById("works").scrollIntoView();
+      };
+    }
     function render() {
+      const covers = state.showCovers;
       const t = T();
       const zh = isZh();
+      document.body.classList.toggle("covers",covers);
+      document.querySelector(".hero-section").hidden = covers;
+      coversUI.configure(covers, zh);
+      for (const [id,label,on] of [["go-video",zh?"视频模板":"Videos",!covers],["go-thumb",zh?"缩略图":"Thumbnails",covers]]) {
+        const b = document.getElementById(id);
+        b.querySelector("span").textContent = label;
+        b.classList.toggle("active",on);
+        b.setAttribute("aria-pressed",String(on));
+      }
+      const community = document.querySelector(".gh-btn");
+      community.setAttribute("aria-label",zh ? "Telegram 社区" : "Telegram community");
+      community.querySelector("span").textContent = community.getAttribute("aria-label");
       document.documentElement.lang = state.lang;
       langSelect.value = state.lang;
 
@@ -1510,7 +1642,8 @@ ${hreflangs}
           const channel = s.benchmarkChannel;
           if (channel && [channel.name, channel.handle].some((v) => v.toLowerCase().includes(channelQuery))) return true;
           if (q.startsWith("@")) return false;
-          return [s.id, s.titleEn, s.titleZh, s.taglineEn, s.taglineZh, s.stationTitleEn, s.stationTitleZh, ...(s.tech || [])]
+          const item = coverIndex.get(s.id);
+          return [item?.no, item?.topic, ...(item?.hooks || []), s.id, s.titleEn, s.titleZh, s.taglineEn, s.taglineZh, s.stationTitleEn, s.stationTitleZh, ...(s.tech || [])]
             .join(" ")
             .toLowerCase()
             .includes(q);
@@ -1533,10 +1666,21 @@ ${hreflangs}
       document.getElementById("grid-sub").textContent = state.station === "featured" ? t.featuredSub : t.allSub;
       document.getElementById("grid-count").textContent = \`\${matched.length} \${t.countSuffix}\`;
 
+      if (covers) {
+        if (state.station === "all") document.getElementById("grid-title").textContent = zh ? "缩略图" : "Thumbnails";
+        document.getElementById("search").placeholder = zh ? "搜索主题、文案或编号" : "Search topics, hooks or IDs";
+        document.getElementById("grid-sub").textContent = zh ? "选一张喜欢的构图，换成你的视频主题，复制制作指令给 Skill。" : "Choose a composition and adapt it to your video with a prompt for the Skill.";
+      }
       const grid = document.getElementById("grid");
       grid.innerHTML = "";
 
+      const visibleCovers = [];
       matched.forEach((s) => {
+        const item = coverIndex.get(s.id);
+        if (covers && item) {
+          grid.appendChild(coversUI.tile(visibleCovers, item, zh ? item.topic : s.titleEn));
+          return;
+        }
         const card = document.createElement("article");
         card.className = "bezel-card";
         const imgHtml = s.hasCard
@@ -1625,6 +1769,17 @@ ${hreflangs}
       const zh = isZh();
       document.getElementById("m-title").textContent = zh ? s.titleZh : s.titleEn;
       document.getElementById("m-slug").textContent = s.id;
+      const thumb = (window.ThumbCases || []).find((item) => item.slug === s.id);
+      const cover = document.getElementById("m-cover");
+      cover.hidden = !thumb || state.isTrailerModal;
+      if (!cover.hidden) {
+        cover.href = "./thumbnails/" + thumb.file;
+        cover.setAttribute("aria-haspopup", "dialog");
+        cover.onclick = event => coversUI.open(event, [{item: thumb, title: zh ? thumb.topic : s.titleEn}], 0);
+        cover.querySelector("img").src = "./thumbnails/" + thumb.proof;
+        cover.querySelector("span").textContent = cover.title = zh ? "查看封面" : "View cover";
+        cover.setAttribute("aria-label",cover.title);
+      }
       renderBenchmark(s.benchmarkChannel);
       document.getElementById("m-16").classList.toggle("active", state.modalMode === "16:9");
       document.getElementById("m-9").classList.toggle("active", state.modalMode === "9:16");
@@ -1735,6 +1890,7 @@ ${hreflangs}
       render();
     };
     window.addEventListener("keydown", (e) => {
+      if (coversUI.isOpen()) return;
       if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
         e.preventDefault();
         document.getElementById("search").focus();
@@ -1744,6 +1900,23 @@ ${hreflangs}
     });
 
     render();
+    const params = new URLSearchParams(location.search);
+    const pickedCover = params.get("cover");
+    if (state.showCovers && pickedCover) {
+      const tile = Array.from(document.querySelectorAll(".cover-tile")).find(t => t.dataset.no === pickedCover);
+      if (tile) {
+        tile.click();
+        if (params.get("preview") !== "1") document.getElementById("cover-use").click();
+        if (pickedCover === "014" && params.get("demo") === "1") {
+          document.getElementById("cover-local").click();
+          document.getElementById("cover-try").click();
+        } else if (params.get("edit") === "1" && !document.getElementById("cover-plate").hidden) {
+          document.getElementById("cover-local").click();
+          document.getElementById("cover-plate").click();
+        }
+      }
+    }
+    if (location.hash === "#videos") requestAnimationFrame(() => document.getElementById("works").scrollIntoView());
   </script>
 </body>
 </html>

@@ -45,6 +45,7 @@
     "build:cards": "node core/scripts/build-readme-assets.mjs",
     "mcp": "node core/mcp/server.mjs",
     "trailer": "node core/scripts/build-launch-trailer.mjs",
+    "test:thumbnails": "node --test skills/explainer-video/scripts/thumbnail.test.mjs",
     "test": "node core/tests/run-all-tests.mjs"
   },
   "dependencies": {
