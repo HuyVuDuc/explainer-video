@@ -72,10 +72,14 @@ function extractFirstParagraphFromReadme(md) {
   return "";
 }
 
+function repositorySlug(url) {
+  if (typeof url !== "string") return null;
+  return parseGitHubSlug(url.replace(/^git\+/, "").replace(/^git@github\.com:/i, "https://github.com/"));
+}
+
 export function inspectLocalRepository(dirPath) {
   const abs = path.resolve(dirPath);
-  let owner = "open-source";
-  let name = path.basename(abs);
+  let origin = null;
   let tagline = "";
   let language = "TypeScript";
   let license = "MIT";
@@ -85,26 +89,13 @@ export function inspectLocalRepository(dirPath) {
 
   try {
     const remote = execFileSync("git", ["-C", abs, "remote", "get-url", "origin"], { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-    const parsed = parseGitHubSlug(remote.replace(/^git@github\.com:/, "https://github.com/"));
-    if (parsed) {
-      owner = parsed.owner;
-      name = parsed.name;
-    }
+    origin = repositorySlug(remote);
   } catch {}
 
   const pkgPath = path.join(abs, "package.json");
   if (fs.existsSync(pkgPath)) {
     try {
       pkgJson = JSON.parse(fs.readFileSync(pkgPath, "utf-8"));
-      if (pkgJson.name) name = pkgJson.name.replace(/^@[^/]+\//, "") || name;
-      if (owner === "open-source" && pkgJson.repository) {
-        const repoUrl = typeof pkgJson.repository === "string" ? pkgJson.repository : (pkgJson.repository.url || "");
-        const parsedRepo = parseGitHubSlug(repoUrl.replace(/^git\+/, ""));
-        if (parsedRepo) {
-          owner = parsedRepo.owner;
-          name = parsedRepo.name;
-        }
-      }
       if (pkgJson.description) tagline = cleanText(pkgJson.description, 64);
       if (pkgJson.license) license = cleanText(String(pkgJson.license), 14);
       if (pkgJson.version) version = `v${String(pkgJson.version).replace(/^v/, "")}`;
@@ -127,7 +118,12 @@ export function inspectLocalRepository(dirPath) {
   }
 
   if (!tagline) tagline = `Production ${language} toolkit engineered for developers.`;
-  const fullName = `${owner}/${name}`;
+  // A package may live in a differently named monorepo or fork.
+  const repo = origin ?? repositorySlug(pkgJson?.repository?.url ?? pkgJson?.repository);
+  const owner = repo?.owner ?? "open-source";
+  const packageName = typeof pkgJson?.name === "string" && pkgJson.name.replace(/^@[^/]+\//, "");
+  const name = packageName || repo?.name || path.basename(abs);
+  const fullName = repo?.fullName ?? `${owner}/${name}`;
   const installCmd = inferInstallCommand({ fullName, name, language, pkgJson });
 
   return buildStructuredPayload({
@@ -230,6 +226,22 @@ export async function fetchGitHubRepository(slugInfo) {
   });
 }
 
+function pageDescription(html) {
+  let fallback;
+  // Keep quoted values intact, including nested apostrophes or double quotes.
+  for (const [tag] of html.matchAll(/<meta\b(?:[^"'<>]|"[^"]*"|'[^']*')*>/gi)) {
+    const attrs = Object.create(null);
+    for (const [, key, double, single, bare] of tag.matchAll(/\s+([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+))/g)) {
+      attrs[key.toLowerCase()] = double ?? single ?? bare;
+    }
+    const content = attrs.content?.trim();
+    if (!content) continue;
+    if (attrs.property?.toLowerCase() === "og:description") return content;
+    if (attrs.name?.toLowerCase() === "description") fallback ??= content;
+  }
+  return fallback;
+}
+
 export async function fetchWebsiteMetadata(urlStr) {
   const u = new URL(urlStr);
   const host = u.hostname.replace(/^www\./, "");
@@ -242,9 +254,7 @@ export async function fetchWebsiteMetadata(urlStr) {
     });
     if (res.ok) {
       const html = await res.text();
-      const desc =
-        (html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i) || [])[1] ||
-        (html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i) || [])[1] ||
+      const desc = pageDescription(html) ||
         (html.match(/<title[^>]*>([^<]+)<\/title>/i) || [])[1] ||
         tagline;
       tagline = cleanText(desc, 64);
