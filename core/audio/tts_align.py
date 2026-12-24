@@ -37,11 +37,11 @@ def format_srt_time(sec: float) -> str:
     return f"{hrs:02d}:{mins:02d}:{secs:02d},{ms:03d}"
 
 
-def write_srt(cues: list, srt_path: str):
+def write_srt(cues: list, srt_path: str, offset: float = 0.0):
     lines = []
     for idx, c in enumerate(cues, 1):
         lines.append(str(idx))
-        lines.append(f"{format_srt_time(c['start'])} --> {format_srt_time(c['end'])}")
+        lines.append(f"{format_srt_time(c['start'] + offset)} --> {format_srt_time(c['end'] + offset)}")
         lines.append(c["text"])
         lines.append("")
     os.makedirs(os.path.dirname(os.path.abspath(srt_path)), exist_ok=True)
@@ -171,7 +171,7 @@ def synthesize_with_retry(text: str, voice: str, rate: str, out_mp3: str, attemp
             time.sleep(2)
 
 
-def generate_voiceover(text: str, out_wav: str, out_json: str = None, out_srt: str = None, lang: str = "en", voice: str = None, rate: str = "+0%", force_offline: bool = False) -> dict:
+def generate_voiceover(text: str, out_wav: str, out_json: str = None, out_srt: str = None, lang: str = "en", voice: str = None, rate: str = "+0%", force_offline: bool = False, srt_offset: float = 0.0) -> dict:
     chosen_voice = voice or DEFAULT_VOICES.get(lang, DEFAULT_VOICES["en"])
     os.makedirs(os.path.dirname(os.path.abspath(out_wav)), exist_ok=True)
 
@@ -221,7 +221,7 @@ def generate_voiceover(text: str, out_wav: str, out_json: str = None, out_srt: s
         with open(out_json, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2, ensure_ascii=False)
     if out_srt and cues:
-        write_srt(cues, out_srt)
+        write_srt(cues, out_srt, srt_offset)
     return payload
 
 
@@ -236,6 +236,7 @@ def main():
     p.add_argument("--out-wav", required=True, help="Output 48kHz stereo WAV path")
     p.add_argument("--out-json", default=None, help="Output aligned captions JSON path")
     p.add_argument("--out-srt", default=None, help="Output SRT subtitle path")
+    p.add_argument("--srt-offset", type=float, default=0.0, help="Seconds before the voice starts in the film, added to the SRT times")
     args = p.parse_args()
 
     text = args.text
@@ -254,6 +255,7 @@ def main():
         voice=args.voice,
         rate=args.rate,
         force_offline=args.offline,
+        srt_offset=args.srt_offset,
     )
     print(json.dumps({
         "ok": True,

@@ -19,6 +19,8 @@ import { launchHeadlessBrowser, resolveTargetUrl } from "./render/browser.mjs";
 import { runReadcheck } from "./render/readcheck.mjs";
 import { renderExplainer } from "./render/render-video.mjs";
 
+const VOICE_OFFSET = 0.25; // seconds before the voice starts, used for the mix and the .srt
+
 export async function buildCompleteFilm({
   target,
   aspect = "16:9",
@@ -75,6 +77,8 @@ export async function buildCompleteFilm({
           pyBin,
           [
             path.join(REPO_ROOT, "core/audio/tts_align.py"),
+            "--srt-offset",
+            String(VOICE_OFFSET),
             "--text",
             meta.narration,
             "--lang",
@@ -112,7 +116,7 @@ export async function buildCompleteFilm({
           mixWav,
         ];
         if (voiceWav && fs.existsSync(voiceWav)) {
-          mixArgs.push("--voice", voiceWav);
+          mixArgs.push("--voice", voiceWav, "--voice-offset", String(VOICE_OFFSET));
         }
         execFileSync(resolvePythonBin(), mixArgs, { stdio: "pipe" });
       }

@@ -149,6 +149,35 @@ async function testMcpServer() {
   }
 }
 
+function testVoiceOffset(pyBin, tmp, soundWav) {
+  const lateWav = path.join(tmp, "late.wav");
+  const mixArgs = ["--duration", "3", "--bgm", "none", "--voice", soundWav, "--voice-offset", "1", "--out", lateWav];
+  execFileSync(pyBin, [path.join(REPO_ROOT, "core/audio/mix_master.py"), ...mixArgs], { stdio: "pipe" });
+  const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", lateWav, "-ac", "1", "-ar", "1000", "-f", "s16le", "-"]);
+  const firstSound = Array.from({ length: pcm.length / 2 }, (_, i) => Math.abs(pcm.readInt16LE(i * 2))).findIndex((v) => v > 200);
+  assert.ok(firstSound > 950 && firstSound < 1100, `--voice-offset 1 must start the voice at 1 s (got ${firstSound} ms)`);
+
+  // build-film.mjs must shift the .srt by the offset it gives the mixer. No network: this edge_tts cannot be imported.
+  fs.writeFileSync(path.join(tmp, "edge_tts.py"), "raise ImportError('not used in this test')\n");
+  fs.writeFileSync(
+    path.join(tmp, "scene.html"),
+    `<!doctype html><html><body><script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+const st = new ExplainerStage({ duration: 1, narration: "Hello." });
+st.start((t) => st.drawText("Hello", 200 + t * 100, 300));
+</script></body></html>`
+  );
+  const firstCue = (srt) => fs.readFileSync(srt, "utf-8").split("\n")[1].split(" --> ")[0];
+  const env = { ...process.env, PYTHONPATH: tmp, PYTHONDONTWRITEBYTECODE: "1" };
+  const plainSrt = path.join(tmp, "plain.srt");
+  const ttsArgs = ["--text", "Hello.", "--out-wav", path.join(tmp, "hello.wav"), "--out-srt", plainSrt];
+  execFileSync(pyBin, [path.join(REPO_ROOT, "core/audio/tts_align.py"), ...ttsArgs], { stdio: "pipe", env });
+  const filmArgs = [path.join(tmp, "scene.html"), "--skip-qa", "--fps", "5", "--bgm", "none", "--out", path.join(tmp, "film.mp4")];
+  execFileSync(process.execPath, [path.join(REPO_ROOT, "core/build-film.mjs"), ...filmArgs], { stdio: "pipe", env });
+  assert.equal(firstCue(plainSrt), "00:00:00,080");
+  assert.equal(firstCue(path.join(tmp, "film.srt")), "00:00:00,330", "The film .srt must include the 0.25 s before the voice");
+}
+
 async function testPluginManifests() {
   console.log("\n[4/8] Antigravity, Claude Code & Cursor Plugin Manifest Checks");
   const allowedTopFields = new Set([
@@ -212,6 +241,7 @@ async function testAudioPipeline() {
       stdio: "pipe",
     });
     assert.ok(fs.statSync(sfxWav).size > 4000);
+    testVoiceOffset(pyBin, tmp, sfxWav);
 
     const voWav = path.join(tmp, "vo.wav");
     const srtPath = path.join(tmp, "new-folder", "vo.srt");

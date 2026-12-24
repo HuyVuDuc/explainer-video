@@ -41,3 +41,5 @@
 
 ## 4. Broadcast Loudness Mastering (`core/audio/mix_master.py`)
 `mix_master.py` automatically ducks the BGM by `-9 dB` whenever the narrator is speaking and normalizes the final stereo WAV to YouTube's exact **`-14 LUFS` / `-1.5 dBTP`** specification.
+
+The voice starts `0.25 s` into the mix (`--voice-offset`), while `captions.json` and `.srt` from `tts_align.py` start at `0`. `build-film.mjs` shifts the `.srt` for you. When you run the scripts yourself, pass the same number to `tts_align.py --srt-offset` and add it to the times you take from `captions.json`.
