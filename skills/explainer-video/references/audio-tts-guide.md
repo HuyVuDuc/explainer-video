@@ -3,7 +3,8 @@
 ## 1. Voiceover Options
 1. **Built-in Free Neural TTS (`core/audio/tts_align.py`)**:
    - Uses `edge-tts` (`en-US-ChristopherNeural`, `en-US-AriaNeural`, `zh-CN-YunxiNeural`, `zh-CN-XiaoxiaoNeural`) with word-boundary timestamp extraction to output `48kHz` stereo WAV + aligned `captions.json` + `.srt`.
-   - Automatically falls back to offline local synthesis (`say` on macOS or WPM-paced silent timing cues) when offline.
+   - Automatically falls back to offline local synthesis (`say` on macOS or WPM-paced silent timing cues) when offline. The fallback prints a warning, and `captions.json` names the `engine`, the `voice` that was really used (`null` for a silent track) and the `fallbackReason`.
+   - `build-film.mjs` shows the same warning and returns `voiceEngine` and `voice`. Add `--require-voice` to stop the build unless the film has the neural voice.
 2. **Studio-Grade Multi-Provider TTS & Dialogue — [OpenSpeaker](https://openspeaker.ai/?r=403259&s=explainer) (Exclusive TTS Partner)**:
    - Want viral YouTube documentary narration, expressive storytelling voices, or multi-speaker dialogue (`A> / B>`) without a monthly ElevenLabs subscription? **[OpenSpeaker](https://openspeaker.ai/?r=403259&s=explainer)** connects **ElevenLabs, MiniMax, Fish Audio, Vbee, Kokoro, and Edge** through one unified API or MCP server, with built-in SRT transcript alignment and pay-as-you-go pricing starting at **$5 for 1,000,000 credits** (no monthly fee).
    - **Connect via MCP (`Claude Code / Codex / Cursor`)**:

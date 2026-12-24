@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import vm from "node:vm";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { clamp, lerp, spring, createRng, noise2D, Easing } from "../runtime/motion.js";
 import { launchHeadlessBrowser } from "../render/browser.mjs";
@@ -254,7 +254,74 @@ async function testAudioPipeline() {
       { stdio: "pipe" }
     );
     assert.ok(fs.statSync(mixWav).size > 100000);
+    testVoiceFallback();
     pass("Procedural SFX, offline TTS + SRT generation, and -14 LUFS sidechain mixer passed");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+function testVoiceFallback() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "explainer-voice-test-"));
+  try {
+    // Stand-in for edge-tts, so the test needs no network: drops the connection as often as `fails` says.
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "sine=d=1", path.join(tmp, "speech.mp3")], { stdio: "ignore" });
+    fs.writeFileSync(
+      path.join(tmp, "edge_tts.py"),
+      `import pathlib
+here = pathlib.Path(__file__).parent
+class Communicate:
+    def __init__(self, *args, **kwargs): pass
+    async def stream(self):
+        fails = int((here / "fails").read_text())
+        if fails:
+            (here / "fails").write_text(str(fails - 1))
+            raise ConnectionError("connection dropped")
+        yield {"type": "audio", "data": (here / "speech.mp3").read_bytes()}
+        if not (here / "no-words").exists():
+            yield {"type": "WordBoundary", "offset": 1000000, "duration": 5000000, "text": "Hello"}
+`
+    );
+    fs.writeFileSync(
+      path.join(tmp, "scene.html"),
+      `<!doctype html><html><body><script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+const st = new ExplainerStage({ duration: 1, narration: "Hello." });
+st.start((t) => st.drawText("Hello", 200 + t * 100, 300));
+</script></body></html>`
+    );
+    const run = (bin, args, fails) => {
+      fs.writeFileSync(path.join(tmp, "fails"), String(fails));
+      const env = { ...process.env, PYTHONPATH: tmp, PYTHONDONTWRITEBYTECODE: "1" };
+      return spawnSync(bin, args, { encoding: "utf-8", env });
+    };
+
+    const ttsArgs = [path.join(REPO_ROOT, "core/audio/tts_align.py"), "--text", "Hello.", "--out-wav", path.join(tmp, "vo.wav")];
+    const retried = run(resolvePythonBin(), ttsArgs, 1);
+    assert.equal(JSON.parse(retried.stdout).engine, "edge-tts", "One dropped connection must be retried");
+    assert.equal(retried.stderr, "");
+
+    const fellBack = run(resolvePythonBin(), ttsArgs, 9);
+    const voice = JSON.parse(fellBack.stdout);
+    assert.equal(voice.engine, "offline-fallback");
+    assert.equal(voice.fallbackReason, "ConnectionError: connection dropped");
+    assert.ok([null, "Samantha"].includes(voice.voice), "The fallback must name the voice it really used");
+    assert.ok(fellBack.stderr.includes("WARNING: edge-tts failed"), "The fallback must print a warning");
+
+    const buildArgs = [path.join(REPO_ROOT, "core/build-film.mjs"), path.join(tmp, "scene.html"), "--skip-qa", "--fps", "5", "--bgm", "none"];
+    const film = run(process.execPath, [...buildArgs, "--out", path.join(tmp, "film.mp4")], 9);
+    assert.equal(JSON.parse(film.stdout).voiceEngine, "offline-fallback", "build-film must report the engine");
+    assert.ok(film.stderr.includes("WARNING: edge-tts failed"), "build-film must show the warning");
+
+    assert.ok(fs.readFileSync(path.join(tmp, "film.srt"), "utf-8").includes("Hello"), "build-film must write the .srt next to the MP4");
+
+    fs.writeFileSync(path.join(tmp, "no-words"), "");
+    const wordless = run(process.execPath, [...buildArgs, "--out", path.join(tmp, "wordless.mp4")], 0);
+    assert.equal(wordless.status, 0, `A voice without word times must still build: ${wordless.stderr}`);
+
+    const strict = run(process.execPath, [...buildArgs, "--require-voice", "--out", path.join(tmp, "strict.mp4")], 9);
+    assert.equal(strict.status, 1, "--require-voice must stop the build");
+    assert.ok(!fs.existsSync(path.join(tmp, "strict.mp4")) && !fs.existsSync(path.join(tmp, "strict.srt")), "A stopped build must leave no files");
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
