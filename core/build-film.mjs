@@ -19,7 +19,7 @@ import { launchHeadlessBrowser, resolveTargetUrl } from "./render/browser.mjs";
 import { runReadcheck } from "./render/readcheck.mjs";
 import { renderExplainer } from "./render/render-video.mjs";
 
-const VOICE_OFFSET = 0.25; // seconds before the voice starts, used for the mix and the .srt
+const VOICE_OFFSET = 0.25; // seconds before the voice starts, used for the mix and the .srt when the narration is one text
 
 export async function buildCompleteFilm({
   target,
@@ -69,18 +69,25 @@ export async function buildCompleteFilm({
     try {
       let voiceWav = null;
       let voice = null;
-      if (withVoice && meta.narration) {
+      const timedLines = Boolean(meta.narration) && typeof meta.narration !== "string"; // [{ at, text }]
+      const voiceOffset = timedLines ? 0 : VOICE_OFFSET;
+      if (withVoice && meta.narration && meta.narration.length !== 0) {
         voiceWav = path.join(tmpWork, "voice.wav");
         const outSrt = path.join(tmpWork, "captions.srt");
         const pyBin = resolvePythonBin();
+        let speech = ["--text", meta.narration];
+        if (timedLines) {
+          const linesPath = path.join(tmpWork, "lines.json");
+          fs.writeFileSync(linesPath, JSON.stringify(meta.narration));
+          speech = ["--lines-file", linesPath, "--film-duration", String(meta.duration)];
+        }
         const ttsOut = execFileSync(
           pyBin,
           [
             path.join(REPO_ROOT, "core/audio/tts_align.py"),
             "--srt-offset",
-            String(VOICE_OFFSET),
-            "--text",
-            meta.narration,
+            String(voiceOffset),
+            ...speech,
             "--lang",
             meta.lang || "en",
             "--out-wav",
@@ -116,7 +123,7 @@ export async function buildCompleteFilm({
           mixWav,
         ];
         if (voiceWav && fs.existsSync(voiceWav)) {
-          mixArgs.push("--voice", voiceWav, "--voice-offset", String(VOICE_OFFSET));
+          mixArgs.push("--voice", voiceWav, "--voice-offset", String(voiceOffset));
         }
         execFileSync(resolvePythonBin(), mixArgs, { stdio: "pipe" });
       }

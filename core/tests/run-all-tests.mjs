@@ -53,6 +53,76 @@ async function testCoreMotion() {
   pass("Analytical springs, easings, Mulberry32 PRNG, and 2D gradient noise are deterministic");
 }
 
+function testTimedNarration() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "explainer-timed-test-"));
+  try {
+    // Stand-in for edge-tts: every line is 0.9 s of sound, spoken from 0.1 s to 0.8 s. A line with "Offline" fails.
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "sine=d=0.9", path.join(tmp, "speech.mp3")], { stdio: "ignore" });
+    fs.writeFileSync(
+      path.join(tmp, "edge_tts.py"),
+      `import pathlib
+class Communicate:
+    def __init__(self, text, **kwargs): self.text = text
+    async def stream(self):
+        if "Offline" in self.text: raise ImportError("stand-in failure")
+        yield {"type": "audio", "data": (pathlib.Path(__file__).parent / "speech.mp3").read_bytes()}
+        yield {"type": "WordBoundary", "offset": 1000000, "duration": 7000000, "text": self.text.strip(".")}
+`
+    );
+    const env = { ...process.env, PYTHONPATH: tmp, PYTHONDONTWRITEBYTECODE: "1" };
+    const build = (name, narration) => {
+      fs.writeFileSync(
+        path.join(tmp, `${name}.html`),
+        `<!doctype html><html><body><script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+const st = new ExplainerStage({ duration: 4, narration: ${JSON.stringify(narration)} });
+st.start((t) => st.drawText("Hello", 200 + t * 100, 300));
+</script></body></html>`
+      );
+      const args = [path.join(tmp, `${name}.html`), "--skip-qa", "--fps", "5", "--bgm", "none", "--out", path.join(tmp, `${name}.mp4`)];
+      return spawnSync(process.execPath, [path.join(REPO_ROOT, "core/build-film.mjs"), ...args], { encoding: "utf-8", env });
+    };
+
+    const good = build("good", [{ at: 2.5, text: "Second." }, { at: 0.5, text: "First." }]);
+    assert.equal(good.status, 0, good.stderr);
+    const srt = fs.readFileSync(path.join(tmp, "good.srt"), "utf-8");
+    assert.match(srt, /00:00:00,600 --> 00:00:01,300\nFirst\.?\n/, "Captions must follow the start time of their line");
+    assert.match(srt, /00:00:02,600 --> 00:00:03,300\nSecond\.?\n/);
+    const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", path.join(tmp, "good.mp4"), "-ac", "1", "-ar", "1000", "-f", "s16le", "-"]);
+    const loud = (from, to) => Array.from({ length: to - from }, (_, i) => Math.abs(pcm.readInt16LE((from + i) * 2))).some((v) => v > 200);
+    assert.deepEqual(
+      [loud(0, 400), loud(600, 1300), loud(1600, 2400), loud(2600, 3300)],
+      [false, true, false, true],
+      "Each line must be heard at its own time in the film"
+    );
+
+    const tooLong = build("too-long", [{ at: 0.5, text: "First." }, { at: 1, text: "Second." }, { at: 3.5, text: "Third." }]);
+    assert.equal(tooLong.status, 1, "A line that runs into the next one must stop the build");
+    assert.ok(tooLong.stderr.includes('the line at 0.5 s ("First.") is 0.30 s too long, the next line starts at 1 s'), tooLong.stderr);
+    assert.ok(tooLong.stderr.includes('the line at 3.5 s ("Third.") is 0.30 s too long, the film ends at 4 s'), tooLong.stderr);
+
+    const mixed = build("mixed", [{ at: 0, text: "First." }, { at: 0.5, text: "Offline line." }]);
+    assert.equal(mixed.status, 1, "One offline line must not let a neural line be cut");
+
+    const offline = build("offline", [{ at: 0, text: "Offline line, longer than its place in this film." }, { at: 1, text: "Second." }]);
+    assert.equal(offline.status, 0, offline.stderr);
+    assert.ok(offline.stderr.includes("WARNING: The offline voice was cut"), offline.stderr);
+    assert.match(fs.readFileSync(path.join(tmp, "offline.srt"), "utf-8"), /--> 00:00:01,000\n[^]*\n00:00:01,100 -->/, "A cut line must not leave its caption over the next one");
+
+    for (const [narration, message] of [
+      [[{ text: "No start time." }], "Narration line 1 needs"],
+      [{ at: 0, text: "Not in a list." }, "must be a list"],
+      [[{ at: 1, text: "One." }, { at: 1, text: "Two." }], "Two narration lines start at 1 s"],
+      [[{ at: 9, text: "Late." }], "starts after the film ends at 4 s"],
+    ]) {
+      const bad = build("bad", narration);
+      assert.ok(bad.status === 1 && bad.stderr.includes(message), bad.stderr);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 async function testStylesCatalogAndDeterminism() {
   console.log("\n[2/8] Styles Catalog Schema & Static Determinism Audit");
   const styles = loadAllStyles();
@@ -242,6 +312,7 @@ async function testAudioPipeline() {
     });
     assert.ok(fs.statSync(sfxWav).size > 4000);
     testVoiceOffset(pyBin, tmp, sfxWav);
+    testTimedNarration();
 
     const voWav = path.join(tmp, "vo.wav");
     const srtPath = path.join(tmp, "new-folder", "vo.srt");
