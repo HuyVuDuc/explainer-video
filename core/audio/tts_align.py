@@ -13,7 +13,9 @@ import os
 import platform
 import shutil
 import subprocess
+import sys
 import tempfile
+import time
 
 
 DEFAULT_VOICES = {
@@ -110,7 +112,10 @@ def probe_duration(media_path: str) -> float:
 
 
 def fallback_offline_tts(text: str, out_wav: str, lang: str) -> tuple:
-    """Offline fallback using macOS `say` if available, else clean silence paced at natural WPM."""
+    """Offline fallback using macOS `say` if available, else clean silence paced at natural WPM.
+
+    Returns (duration, cues, voice). `voice` is None when the track is silent.
+    """
     os.makedirs(os.path.dirname(os.path.abspath(out_wav)), exist_ok=True)
     clauses = [s.strip() for s in text.replace("。", ".").replace("！", "!").split(".") if s.strip()]
     if not clauses:
@@ -120,8 +125,8 @@ def fallback_offline_tts(text: str, out_wav: str, lang: str) -> tuple:
         with tempfile.NamedTemporaryFile(suffix=".aiff", delete=False) as tf:
             tmp_aiff = tf.name
         try:
-            voice_arg = ["-v", "Tingting"] if lang.startswith("zh") else ["-v", "Samantha"]
-            subprocess.run(["say", *voice_arg, "-o", tmp_aiff, text], check=True)
+            voice = "Tingting" if lang.startswith("zh") else "Samantha"
+            subprocess.run(["say", "-v", voice, "-o", tmp_aiff, text], check=True)
             subprocess.run([
                 "ffmpeg", "-y", "-i", tmp_aiff, "-ar", "48000", "-ac", "2", out_wav
             ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -131,6 +136,7 @@ def fallback_offline_tts(text: str, out_wav: str, lang: str) -> tuple:
                 os.unlink(tmp_aiff)
     else:
         # Pure deterministic silent timing track (155 WPM)
+        voice = None
         word_count = max(4, len(text.split()))
         dur = max(2.5, word_count / 2.6)
         subprocess.run([
@@ -149,7 +155,20 @@ def fallback_offline_tts(text: str, out_wav: str, lang: str) -> tuple:
             "text": cl,
         })
         cursor += seg_d
-    return dur, cues
+    return dur, cues, voice
+
+
+def synthesize_with_retry(text: str, voice: str, rate: str, out_mp3: str, attempts: int = 2) -> tuple:
+    """Try again after a dropped connection or cut-off audio. A missing package or a malformed voice name fails at once."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return asyncio.run(synthesize_edge_tts(text, voice, rate, out_mp3))
+        except (ImportError, TypeError, ValueError):
+            raise
+        except Exception:
+            if attempt == attempts:
+                raise
+            time.sleep(2)
 
 
 def generate_voiceover(text: str, out_wav: str, out_json: str = None, out_srt: str = None, lang: str = "en", voice: str = None, rate: str = "+0%", force_offline: bool = False) -> dict:
@@ -157,6 +176,7 @@ def generate_voiceover(text: str, out_wav: str, out_json: str = None, out_srt: s
     os.makedirs(os.path.dirname(os.path.abspath(out_wav)), exist_ok=True)
 
     engine_used = "edge-tts"
+    fallback_reason = None
     cues = []
     words = []
 
@@ -164,7 +184,7 @@ def generate_voiceover(text: str, out_wav: str, out_json: str = None, out_srt: s
         with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as tf:
             tmp_mp3 = tf.name
         try:
-            words, sentences = asyncio.run(synthesize_edge_tts(text, chosen_voice, rate, tmp_mp3))
+            words, sentences = synthesize_with_retry(text, chosen_voice, rate, tmp_mp3)
             if os.path.getsize(tmp_mp3) > 512:
                 subprocess.run([
                     "ffmpeg", "-y", "-i", tmp_mp3, "-ar", "48000", "-ac", "2", out_wav
@@ -173,19 +193,26 @@ def generate_voiceover(text: str, out_wav: str, out_json: str = None, out_srt: s
                 cues = group_words_to_cues(words) if words else sentences
             else:
                 raise RuntimeError("Empty edge-tts stream")
-        except Exception:
+        except Exception as e:
             engine_used = "offline-fallback"
-            dur, cues = fallback_offline_tts(text, out_wav, lang)
+            fallback_reason = f"{type(e).__name__}: {e}"
+            words = []
+            dur, cues, chosen_voice = fallback_offline_tts(text, out_wav, lang)
         finally:
             if os.path.exists(tmp_mp3):
                 os.unlink(tmp_mp3)
     else:
         engine_used = "offline-fallback"
-        dur, cues = fallback_offline_tts(text, out_wav, lang)
+        dur, cues, chosen_voice = fallback_offline_tts(text, out_wav, lang)
+
+    if fallback_reason:
+        used = f"the offline voice '{chosen_voice}'" if chosen_voice else "a silent track"
+        print(f"WARNING: edge-tts failed, so {used} was used instead. {fallback_reason}", file=sys.stderr)
 
     payload = {
         "engine": engine_used,
         "voice": chosen_voice,
+        "fallbackReason": fallback_reason,
         "duration": round(dur, 3),
         "cues": cues,
         "words": words,
@@ -228,7 +255,14 @@ def main():
         rate=args.rate,
         force_offline=args.offline,
     )
-    print(json.dumps({"ok": True, "engine": res["engine"], "duration": res["duration"], "cues": len(res["cues"])}))
+    print(json.dumps({
+        "ok": True,
+        "engine": res["engine"],
+        "voice": res["voice"],
+        "fallbackReason": res["fallbackReason"],
+        "duration": res["duration"],
+        "cues": len(res["cues"]),
+    }))
 
 
 if __name__ == "__main__":
