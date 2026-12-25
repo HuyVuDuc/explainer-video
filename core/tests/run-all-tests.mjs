@@ -18,7 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
 import vm from "node:vm";
-import { spawn, execFileSync } from "node:child_process";
+import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { clamp, lerp, spring, createRng, noise2D, Easing } from "../runtime/motion.js";
 import { launchHeadlessBrowser } from "../render/browser.mjs";
@@ -51,6 +51,79 @@ async function testCoreMotion() {
   }
   assert.equal(noise2D(1.23, 4.56, 99), noise2D(1.23, 4.56, 99), "noise2D must be deterministic");
   pass("Analytical springs, easings, Mulberry32 PRNG, and 2D gradient noise are deterministic");
+}
+
+function testTimedNarration() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "explainer-timed-test-"));
+  try {
+    // Stand-in for edge-tts: every line is 0.9 s of sound, spoken from 0.1 s to 0.8 s. A line with "Offline" fails.
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "sine=d=0.9", path.join(tmp, "speech.mp3")], { stdio: "ignore" });
+    fs.writeFileSync(
+      path.join(tmp, "edge_tts.py"),
+      `import pathlib
+class Communicate:
+    def __init__(self, text, **kwargs): self.text = text
+    async def stream(self):
+        if "Offline" in self.text: raise ImportError("stand-in failure")
+        yield {"type": "audio", "data": (pathlib.Path(__file__).parent / "speech.mp3").read_bytes()}
+        yield {"type": "WordBoundary", "offset": 1000000, "duration": 7000000, "text": self.text.strip(".")}
+`
+    );
+    const env = { ...process.env, PYTHONPATH: tmp, PYTHONDONTWRITEBYTECODE: "1" };
+    const build = (name, narration) => {
+      fs.writeFileSync(
+        path.join(tmp, `${name}.html`),
+        `<!doctype html><html><body><script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+const st = new ExplainerStage({ duration: 4, narration: ${JSON.stringify(narration)} });
+st.start((t) => st.drawText("Hello", 200 + t * 100, 300));
+</script></body></html>`
+      );
+      const args = [path.join(tmp, `${name}.html`), "--tts-engine", "edge", "--skip-qa", "--fps", "5", "--bgm", "none", "--out", path.join(tmp, `${name}.mp4`)];
+      return spawnSync(process.execPath, [path.join(REPO_ROOT, "core/build-film.mjs"), ...args], { encoding: "utf-8", env });
+    };
+
+    const good = build("good", [{ at: 2.5, text: "Second." }, { at: 0.5, text: "First." }]);
+    assert.equal(good.status, 0, good.stderr);
+    const srt = fs.readFileSync(path.join(tmp, "good.srt"), "utf-8");
+    assert.match(srt, /00:00:00,600 --> 00:00:01,300\nFirst\.?\n/, "Captions must follow the start time of their line");
+    assert.match(srt, /00:00:02,600 --> 00:00:03,300\nSecond\.?\n/);
+    const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", path.join(tmp, "good.mp4"), "-ac", "1", "-ar", "1000", "-f", "s16le", "-"]);
+    const loud = (from, to) => Array.from({ length: to - from }, (_, i) => Math.abs(pcm.readInt16LE((from + i) * 2))).some((v) => v > 200);
+    assert.deepEqual(
+      [loud(0, 400), loud(600, 1300), loud(1600, 2400), loud(2600, 3300)],
+      [false, true, false, true],
+      "Each line must be heard at its own time in the film"
+    );
+
+    const tooLong = build("too-long", [{ at: 0.5, text: "First." }, { at: 1, text: "Second." }, { at: 3.5, text: "Third." }]);
+    assert.equal(tooLong.status, 1, "A line that runs into the next one must stop the build");
+    assert.ok(tooLong.stderr.includes('the line at 0.5 s ("First.") is 0.30 s too long, the next line starts at 1 s'), tooLong.stderr);
+    assert.ok(tooLong.stderr.includes('the line at 3.5 s ("Third.") is 0.30 s too long, the film ends at 4 s'), tooLong.stderr);
+
+    const mixed = build("mixed", [{ at: 0, text: "First." }, { at: 2, text: "Offline line." }]);
+    assert.ok(mixed.status === 1 && mixed.stderr.includes("edge-tts failed"), "One failing line must stop the build");
+
+    const linesPath = path.join(tmp, "offline.json");
+    fs.writeFileSync(linesPath, JSON.stringify([{ at: 0, text: "Offline line, longer than its place in this film." }, { at: 1, text: "Second." }]));
+    const offlineArgs = ["--offline", "--lines-file", linesPath, "--film-duration", "4", "--out-wav", path.join(tmp, "offline.wav"), "--out-srt", path.join(tmp, "offline.srt")];
+    const offline = spawnSync(resolvePythonBin(), [path.join(REPO_ROOT, "core/audio/tts_align.py"), ...offlineArgs], { encoding: "utf-8", env });
+    assert.equal(offline.status, 0, offline.stderr);
+    assert.ok(offline.stderr.includes("WARNING: The offline voice was cut"), offline.stderr);
+    assert.match(fs.readFileSync(path.join(tmp, "offline.srt"), "utf-8"), /--> 00:00:01,000\n[^]*\n00:00:01,080 -->/, "A cut line must not leave its caption over the next one");
+
+    for (const [narration, message] of [
+      [[{ text: "No start time." }], "Narration line 1 needs"],
+      [{ at: 0, text: "Not in a list." }, "must be a list"],
+      [[{ at: 1, text: "One." }, { at: 1, text: "Two." }], "Two narration lines start at 1 s"],
+      [[{ at: 9, text: "Late." }], "starts after the film ends at 4 s"],
+    ]) {
+      const bad = build("bad", narration);
+      assert.ok(bad.status === 1 && bad.stderr.includes(message), bad.stderr);
+    }
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 }
 
 async function testStylesCatalogAndDeterminism() {
@@ -149,6 +222,45 @@ async function testMcpServer() {
   }
 }
 
+function testVoiceOffset(pyBin, tmp, soundWav) {
+  const lateWav = path.join(tmp, "late.wav");
+  const mixArgs = ["--duration", "3", "--bgm", "none", "--voice", soundWav, "--voice-offset", "1", "--out", lateWav];
+  execFileSync(pyBin, [path.join(REPO_ROOT, "core/audio/mix_master.py"), ...mixArgs], { stdio: "pipe" });
+  const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", lateWav, "-ac", "1", "-ar", "1000", "-f", "s16le", "-"]);
+  const firstSound = Array.from({ length: pcm.length / 2 }, (_, i) => Math.abs(pcm.readInt16LE(i * 2))).findIndex((v) => v > 200);
+  assert.ok(firstSound > 950 && firstSound < 1100, `--voice-offset 1 must start the voice at 1 s (got ${firstSound} ms)`);
+
+  // build-film.mjs must shift the .srt by the offset it gives the mixer. No network: this edge_tts is a stand-in.
+  fs.copyFileSync(soundWav, path.join(tmp, "speech.bin"));
+  fs.writeFileSync(
+    path.join(tmp, "edge_tts.py"),
+    `import pathlib
+class Communicate:
+    def __init__(self, *args, **kwargs): pass
+    async def stream(self):
+        yield {"type": "audio", "data": (pathlib.Path(__file__).parent / "speech.bin").read_bytes()}
+        yield {"type": "WordBoundary", "offset": 800000, "duration": 5000000, "text": "Hello"}
+`
+  );
+  fs.writeFileSync(
+    path.join(tmp, "scene.html"),
+    `<!doctype html><html><body><script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+const st = new ExplainerStage({ duration: 1, narration: "Hello." });
+st.start((t) => st.drawText("Hello", 200 + t * 100, 300));
+</script></body></html>`
+  );
+  const firstCue = (srt) => fs.readFileSync(srt, "utf-8").split("\n")[1].split(" --> ")[0];
+  const env = { ...process.env, PYTHONPATH: tmp, PYTHONDONTWRITEBYTECODE: "1" };
+  const plainSrt = path.join(tmp, "plain.srt");
+  const ttsArgs = ["--engine", "edge", "--lang", "en", "--text", "Hello.", "--out-wav", path.join(tmp, "hello.wav"), "--out-srt", plainSrt];
+  execFileSync(pyBin, [path.join(REPO_ROOT, "core/audio/tts_align.py"), ...ttsArgs], { stdio: "pipe", env });
+  const filmArgs = [path.join(tmp, "scene.html"), "--tts-engine", "edge", "--skip-qa", "--fps", "5", "--bgm", "none", "--out", path.join(tmp, "film.mp4")];
+  execFileSync(process.execPath, [path.join(REPO_ROOT, "core/build-film.mjs"), ...filmArgs], { stdio: "pipe", env });
+  assert.equal(firstCue(plainSrt), "00:00:00,080");
+  assert.equal(firstCue(path.join(tmp, "film.srt")), "00:00:00,330", "The film .srt must include the 0.25 s before the voice");
+}
+
 async function testPluginManifests() {
   console.log("\n[4/8] Antigravity, Claude Code & Cursor Plugin Manifest Checks");
   const allowedTopFields = new Set([
@@ -212,6 +324,8 @@ async function testAudioPipeline() {
       stdio: "pipe",
     });
     assert.ok(fs.statSync(sfxWav).size > 4000);
+    testVoiceOffset(pyBin, tmp, sfxWav);
+    testTimedNarration();
 
     const voWav = path.join(tmp, "vo.wav");
     const srtPath = path.join(tmp, "new-folder", "vo.srt");
@@ -254,7 +368,80 @@ async function testAudioPipeline() {
       { stdio: "pipe" }
     );
     assert.ok(fs.statSync(mixWav).size > 100000);
+    testVoiceFailure();
     pass("Procedural SFX, offline TTS + SRT generation, and -14 LUFS sidechain mixer passed");
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+function testVoiceFailure() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "explainer-voice-test-"));
+  try {
+    // Stand-in for edge-tts, so the test needs no network: drops the connection as often as `fails` says.
+    execFileSync("ffmpeg", ["-y", "-f", "lavfi", "-i", "sine=d=1", path.join(tmp, "speech.mp3")], { stdio: "ignore" });
+    fs.writeFileSync(
+      path.join(tmp, "edge_tts.py"),
+      `import pathlib
+here = pathlib.Path(__file__).parent
+class Communicate:
+    def __init__(self, *args, **kwargs): pass
+    async def stream(self):
+        fails = int((here / "fails").read_text())
+        if fails:
+            (here / "fails").write_text(str(fails - 1))
+            raise ConnectionError("connection dropped")
+        yield {"type": "audio", "data": (here / "speech.mp3").read_bytes()}
+        if not (here / "no-words").exists():
+            yield {"type": "WordBoundary", "offset": 1000000, "duration": 5000000, "text": "Hello"}
+`
+    );
+    fs.writeFileSync(
+      path.join(tmp, "scene.html"),
+      `<!doctype html><html><body><script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+const st = new ExplainerStage({ duration: 1, narration: "Hello." });
+st.start((t) => st.drawText("Hello", 200 + t * 100, 300));
+</script></body></html>`
+    );
+    const run = (bin, args, fails) => {
+      fs.writeFileSync(path.join(tmp, "fails"), String(fails));
+      const env = { ...process.env, PYTHONPATH: tmp, PYTHONDONTWRITEBYTECODE: "1" };
+      return spawnSync(bin, args, { encoding: "utf-8", env });
+    };
+
+    const ttsArgs = [path.join(REPO_ROOT, "core/audio/tts_align.py"), "--engine", "edge", "--lang", "en", "--text", "Hello.", "--out-wav", path.join(tmp, "vo.wav")];
+    const retried = run(resolvePythonBin(), ttsArgs, 1);
+    assert.equal(JSON.parse(retried.stdout).engine, "edge-tts", "One dropped connection must be retried");
+    assert.equal(retried.stderr, "");
+
+    const failed = run(resolvePythonBin(), ttsArgs, 9);
+    assert.equal(failed.status, 1, "A failing engine must stop, never switch voice");
+    assert.ok(failed.stderr.includes("edge-tts failed: ConnectionError: connection dropped"), failed.stderr);
+
+    // VieNeu is the default, also when edge-tts is available.
+    const missing = spawnSync(resolvePythonBin(), [ttsArgs[0], ...ttsArgs.slice(5)], {
+      encoding: "utf-8",
+      env: { ...process.env, PYTHONPATH: tmp, PYTHONDONTWRITEBYTECODE: "1", VIENEU_HOME: tmp },
+    });
+    assert.ok(missing.status === 1 && missing.stderr.includes("VieNeu not found"), missing.stderr);
+
+    const buildArgs = [path.join(REPO_ROOT, "core/build-film.mjs"), path.join(tmp, "scene.html"), "--tts-engine", "edge", "--skip-qa", "--fps", "5", "--bgm", "none"];
+    const film = run(process.execPath, [...buildArgs, "--voice", "en-US-AriaNeural", "--out", path.join(tmp, "film.mp4")], 0);
+    const built = JSON.parse(film.stdout);
+    assert.deepEqual([built.voiceEngine, built.voice], ["edge-tts", "en-US-AriaNeural"], "build-film must use and report --voice");
+    assert.ok(fs.readFileSync(path.join(tmp, "film.srt"), "utf-8").includes("Hello"), "build-film must write the .srt next to the MP4");
+
+    const broken = run(process.execPath, [...buildArgs, "--out", path.join(tmp, "broken.mp4")], 9);
+    assert.ok(broken.status === 1 && broken.stderr.includes("edge-tts failed"), "build-film must stop and show the reason");
+    assert.ok(!fs.existsSync(path.join(tmp, "broken.mp4")) && !fs.existsSync(path.join(tmp, "broken.srt")), "A stopped build must leave no files");
+
+    fs.writeFileSync(path.join(tmp, "no-words"), "");
+    const wordless = run(process.execPath, [...buildArgs, "--out", path.join(tmp, "wordless.mp4")], 0);
+    assert.equal(wordless.status, 0, `A voice without word times must still build: ${wordless.stderr}`);
+
+    const strict = run(process.execPath, [...buildArgs, "--no-voice", "--require-voice", "--out", path.join(tmp, "strict.mp4")], 0);
+    assert.ok(strict.status === 1 && strict.stderr.includes("--require-voice"), "--require-voice must stop a build without a voice");
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

@@ -151,8 +151,11 @@ def main():
     p.add_argument("--bgm-gain", type=float, default=0.28)
     p.add_argument("--events-json", default=None, help="JSON file or inline JSON array of [{t, sfx, gain, pan}]")
     p.add_argument("--voice", default=None, help="Optional voiceover WAV/MP3 path")
+    p.add_argument("--voice-offset", type=float, default=0.25, help="Seconds before the voice starts")
     p.add_argument("--out", required=True, help="Output -14 LUFS stereo WAV path")
     args = p.parse_args()
+    if args.voice_offset < 0:
+        p.error("--voice-offset must be 0 or more")
 
     events = []
     if args.events_json:
@@ -170,6 +173,7 @@ def main():
         bgm_gain=args.bgm_gain,
         events=events,
         voice_path=args.voice,
+        voice_offset=args.voice_offset,
     )
     print(json.dumps(res))
 

@@ -46,7 +46,7 @@
     "mcp": "node core/mcp/server.mjs",
     "trailer": "node core/scripts/build-launch-trailer.mjs",
     "test:thumbnails": "node --test skills/explainer-video/scripts/thumbnail.test.mjs",
-    "test": "node core/tests/run-all-tests.mjs"
+    "test": "node --test core/tests/repo-ingest.test.mjs && node core/tests/run-all-tests.mjs"
   },
   "dependencies": {
     "playwright-core": "^1.50.0",

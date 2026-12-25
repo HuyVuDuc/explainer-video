@@ -6,6 +6,7 @@
  * 2. Extracts window.EXPLAINER_META (duration, narration, events, bgm).
  * 3. Generates local VieNeu TTS (edge-tts only with --tts-engine edge) + aligned .srt captions (if narration is defined & --with-voice is set)
  *    and mixes procedural Foley SFX + sidechain-ducked BGM to -14 LUFS WAV.
+ *    A failing voice engine stops the build; --require-voice also stops it when the film has no narration.
  * 4. Renders deterministic H.264 MP4 + optional animated WebP + static poster.
  */
 
@@ -17,6 +18,8 @@ import { startStaticServer, REPO_ROOT, isDirectCliRun, resolvePythonBin } from "
 import { launchHeadlessBrowser, resolveTargetUrl } from "./render/browser.mjs";
 import { runReadcheck } from "./render/readcheck.mjs";
 import { renderExplainer } from "./render/render-video.mjs";
+
+const VOICE_OFFSET = 0.25; // seconds before the voice starts, used for the mix and the .srt when the narration is one text
 
 export async function buildCompleteFilm({
   target,
@@ -30,6 +33,7 @@ export async function buildCompleteFilm({
   voice = null,
   bgmOverride = null,
   skipQa = false,
+  requireVoice = false,
 } = {}) {
   const browser = await launchHeadlessBrowser();
   try {
@@ -66,16 +70,26 @@ export async function buildCompleteFilm({
     let mixWav = null;
     try {
       let voiceWav = null;
-      if (withVoice && meta.narration) {
+      let spoken = null;
+      const timedLines = Boolean(meta.narration) && typeof meta.narration !== "string"; // [{ at, text }]
+      const voiceOffset = timedLines ? 0 : VOICE_OFFSET;
+      if (withVoice && meta.narration && meta.narration.length !== 0) {
         voiceWav = path.join(tmpWork, "voice.wav");
-        const outSrt = outMp4 ? outMp4.replace(/\.mp4$/i, ".srt") : path.join(tmpWork, "captions.srt");
+        const outSrt = path.join(tmpWork, "captions.srt");
         const pyBin = resolvePythonBin();
-        execFileSync(
+        let speech = ["--text", meta.narration];
+        if (timedLines) {
+          const linesPath = path.join(tmpWork, "lines.json");
+          fs.writeFileSync(linesPath, JSON.stringify(meta.narration));
+          speech = ["--lines-file", linesPath, "--film-duration", String(meta.duration)];
+        }
+        const ttsOut = execFileSync(
           pyBin,
           [
             path.join(REPO_ROOT, "core/audio/tts_align.py"),
-            "--text",
-            meta.narration,
+            "--srt-offset",
+            String(voiceOffset),
+            ...speech,
             "--lang",
             meta.lang || (ttsEngine === "edge" ? "en" : "vi"),
             "--engine",
@@ -86,8 +100,16 @@ export async function buildCompleteFilm({
             "--out-srt",
             outSrt,
           ],
-          { stdio: "pipe" }
+          { stdio: ["ignore", "pipe", "inherit"], encoding: "utf-8" } // warnings go straight to the user
         );
+        spoken = JSON.parse(ttsOut.trim().split("\n").pop());
+      }
+      if (requireVoice && !spoken) {
+        throw new Error("--require-voice: no voice was made (no narration, or --no-voice)");
+      }
+      if (spoken?.cues && outMp4) {
+        fs.mkdirSync(path.dirname(path.resolve(outMp4)), { recursive: true });
+        fs.copyFileSync(path.join(tmpWork, "captions.srt"), outMp4.replace(/\.mp4$/i, ".srt"));
       }
 
       if (outMp4) {
@@ -106,7 +128,7 @@ export async function buildCompleteFilm({
           mixWav,
         ];
         if (voiceWav && fs.existsSync(voiceWav)) {
-          mixArgs.push("--voice", voiceWav);
+          mixArgs.push("--voice", voiceWav, "--voice-offset", String(voiceOffset));
         }
         execFileSync(resolvePythonBin(), mixArgs, { stdio: "pipe" });
       }
@@ -123,7 +145,17 @@ export async function buildCompleteFilm({
         browserInstance: browser,
       });
 
-      return { ok: true, id: meta.id, duration: meta.duration, aspect, outMp4, outWebp, outPoster };
+      return {
+        ok: true,
+        id: meta.id,
+        duration: meta.duration,
+        aspect,
+        voiceEngine: spoken ? spoken.engine : null,
+        voice: spoken ? spoken.voice : null,
+        outMp4,
+        outWebp,
+        outPoster,
+      };
     } finally {
       fs.rmSync(tmpWork, { recursive: true, force: true });
     }
@@ -135,7 +167,7 @@ export async function buildCompleteFilm({
 if (isDirectCliRun(import.meta.url)) {
   const args = process.argv.slice(2);
   if (!args.length || args.includes("--help")) {
-    console.log(`Usage: node core/build-film.mjs <style-or-html> --out <film.mp4> [--aspect 16:9|9:16] [--fps 30] [--no-voice] [--voice "Hải Đăng"] [--tts-engine vieneu|edge] [--webp <preview.webp>] [--poster <poster.webp>]`);
+    console.log(`Usage: node core/build-film.mjs <style-or-html> --out <film.mp4> [--aspect 16:9|9:16] [--fps 30] [--no-voice | --require-voice] [--voice "Hải Đăng"] [--tts-engine vieneu|edge] [--webp <preview.webp>] [--poster <poster.webp>]`);
     process.exit(0);
   }
   const getOpt = (f, d = null) => {
@@ -154,6 +186,7 @@ if (isDirectCliRun(import.meta.url)) {
     voice: getOpt("--voice"),
     bgmOverride: getOpt("--bgm"),
     skipQa: args.includes("--skip-qa"),
+    requireVoice: args.includes("--require-voice"),
   })
     .then((r) => console.log(JSON.stringify(r)))
     .catch((e) => {

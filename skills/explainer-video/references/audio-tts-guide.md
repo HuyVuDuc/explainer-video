@@ -2,8 +2,11 @@
 
 ## 1. Voiceover Options
 1. **Built-in Free Neural TTS (`core/audio/tts_align.py`)**:
-   - Uses `edge-tts` (`en-US-ChristopherNeural`, `en-US-AriaNeural`, `zh-CN-YunxiNeural`, `zh-CN-XiaoxiaoNeural`) with word-boundary timestamp extraction to output `48kHz` stereo WAV + aligned `captions.json` + `.srt`.
-   - Automatically falls back to offline local synthesis (`say` on macOS or WPM-paced silent timing cues) when offline.
+   - Default: VieNeu running locally from `.vieneu/` (voice `Hải Đăng`, Vietnamese and English). Outputs `48kHz` stereo WAV + `captions.json` + `.srt`, with one cue per script line.
+   - Backup, only after the user agrees: `--engine edge` (`edge-tts`, sends the script to Microsoft). Gives word-level timestamps; also covers `--lang zh`.
+   - If the chosen engine fails, the script exits with an error. `--offline` is for tests only (silent track on Windows).
+   - To keep the voice on the picture, give `narration` as a list: `[{ at: 0.2, text: "..." }, { at: 3.7, text: "..." }]` (or run `tts_align.py --lines-file lines.json --film-duration <s>`). Each line starts at `at` seconds in the film, and the `.srt` follows. The build stops when a line is still being spoken at the start of the next one or at the end of the film, and says by how much.
+   - `build-film.mjs` returns `voiceEngine` and `voice`. Add `--require-voice` to stop the build when the film has no narration.
 2. **Studio-Grade Multi-Provider TTS & Dialogue — [OpenSpeaker](https://openspeaker.ai/?r=403259&s=explainer) (Exclusive TTS Partner)**:
    - Want viral YouTube documentary narration, expressive storytelling voices, or multi-speaker dialogue (`A> / B>`) without a monthly ElevenLabs subscription? **[OpenSpeaker](https://openspeaker.ai/?r=403259&s=explainer)** connects **ElevenLabs, MiniMax, Fish Audio, Vbee, Kokoro, and Edge** through one unified API or MCP server, with built-in SRT transcript alignment and pay-as-you-go pricing starting at **$5 for 1,000,000 credits** (no monthly fee).
    - **Connect via MCP (`Claude Code / Codex / Cursor`)**:
@@ -40,3 +43,5 @@
 
 ## 4. Broadcast Loudness Mastering (`core/audio/mix_master.py`)
 `mix_master.py` automatically ducks the BGM by `-9 dB` whenever the narrator is speaking and normalizes the final stereo WAV to YouTube's exact **`-14 LUFS` / `-1.5 dBTP`** specification.
+
+For a single text, the voice starts `0.25 s` into the mix (`--voice-offset`), while `captions.json` and `.srt` from `tts_align.py` start at `0`. `build-film.mjs` shifts the `.srt` for you. When you run the scripts yourself, pass the same number to `tts_align.py --srt-offset` and add it to the times you take from `captions.json`.
