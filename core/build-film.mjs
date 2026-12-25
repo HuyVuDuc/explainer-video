@@ -4,7 +4,7 @@
  * One-Command End-to-End Film Pipeline:
  * 1. Runs dual-aspect (or target-aspect) Readcheck QA on the HTML scene.
  * 2. Extracts window.EXPLAINER_META (duration, narration, events, bgm).
- * 3. Generates neural TTS + word-aligned .srt captions (if narration is defined & --with-voice is set)
+ * 3. Generates local VieNeu TTS (edge-tts only with --tts-engine edge) + aligned .srt captions (if narration is defined & --with-voice is set)
  *    and mixes procedural Foley SFX + sidechain-ducked BGM to -14 LUFS WAV.
  * 4. Renders deterministic H.264 MP4 + optional animated WebP + static poster.
  */
@@ -26,6 +26,8 @@ export async function buildCompleteFilm({
   outWebp = null,
   outPoster = null,
   withVoice = true,
+  ttsEngine = "vieneu",
+  voice = null,
   bgmOverride = null,
   skipQa = false,
 } = {}) {
@@ -75,7 +77,10 @@ export async function buildCompleteFilm({
             "--text",
             meta.narration,
             "--lang",
-            meta.lang || "en",
+            meta.lang || (ttsEngine === "edge" ? "en" : "vi"),
+            "--engine",
+            ttsEngine,
+            ...(voice ? ["--voice", voice] : []),
             "--out-wav",
             voiceWav,
             "--out-srt",
@@ -130,7 +135,7 @@ export async function buildCompleteFilm({
 if (isDirectCliRun(import.meta.url)) {
   const args = process.argv.slice(2);
   if (!args.length || args.includes("--help")) {
-    console.log(`Usage: node core/build-film.mjs <style-or-html> --out <film.mp4> [--aspect 16:9|9:16] [--fps 30] [--no-voice] [--webp <preview.webp>] [--poster <poster.webp>]`);
+    console.log(`Usage: node core/build-film.mjs <style-or-html> --out <film.mp4> [--aspect 16:9|9:16] [--fps 30] [--no-voice] [--voice "Hải Đăng"] [--tts-engine vieneu|edge] [--webp <preview.webp>] [--poster <poster.webp>]`);
     process.exit(0);
   }
   const getOpt = (f, d = null) => {
@@ -145,6 +150,8 @@ if (isDirectCliRun(import.meta.url)) {
     outWebp: getOpt("--webp"),
     outPoster: getOpt("--poster"),
     withVoice: !args.includes("--no-voice"),
+    ttsEngine: getOpt("--tts-engine", "vieneu"),
+    voice: getOpt("--voice"),
     bgmOverride: getOpt("--bgm"),
     skipQa: args.includes("--skip-qa"),
   })

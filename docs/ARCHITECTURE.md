@@ -15,7 +15,7 @@ Script / Topic / Audio
    │       └─ Pixel luminance & frame-to-frame motion delta verification
    │
    ├──► 3. Audio & Speech Pipeline (`core/audio/`)
-   │       ├─ `tts_align.py`: Neural `edge-tts` + word boundaries (`.srt` + `captions.json`) + offline fallback
+   │       ├─ `tts_align.py`: Local VieNeu by default, `edge-tts` only with `--engine edge` (`.srt` + `captions.json`)
    │       ├─ `synth_audio.py`: 14 procedural Foley SFX + 6 ambient BGM beds (48kHz stereo NumPy/SciPy)
    │       └─ `mix_master.py`: Sidechain voice ducking (-9 dB) + FFmpeg EBU R128 (`-14 LUFS`)
    │
